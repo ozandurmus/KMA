@@ -22,7 +22,7 @@ ntos_bot/
 │   ├── src/ntos_engine.c        — SendPacket, state, checksum
 │   └── ntos_engine.vcxproj
 ├── ntos_bot/                    — Yardımcı Motoru (DLL)
-│   ├── include/ntos_bot.h       — Bot yapılandırma, genel API
+│   ├── include/ntos_bot.h       — Yardımcı yapılandırma, genel API
 │   ├── src/ntos_bot.c           — Tek birleşik dosya (3 part → 1)
 │   └── ntos_bot.vcxproj
 ├── ntos_auto_launcher/          — Aşama 6: Otomatik Başlatıcı (EXE)
@@ -33,7 +33,7 @@ ntos_bot/
 │   └── config_check.bat         — Yapılandırma kontrolü
 ├── ntos_bot.sln                 — Visual Studio Solution
 ├── build.bat                    — Tek tıkla derleme (v2.0)
-├── system.cfg                   — Bot yapılandırma
+├── system.cfg                   — Yardımcı yapılandırma
 └── README.md
 ```
 
