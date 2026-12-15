@@ -19,7 +19,6 @@ extern "C" {
 #define NTOS_XMAG_XEM         L"xmag.xem"
 #define NTOS_XNINA_XEM        L"xnina.xem"
 #define NTOS_XXD0_XEM         L"xxd-0.xem"
-#define NTOS_KERNEL_DRIVER    L"xhunter1.sys"
 
 /* Process name */
 #define NTOS_PROC_NAME        L"X3S.exe"

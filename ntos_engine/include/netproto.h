@@ -5,8 +5,6 @@
  * protocol mesajlarını işler.
  *
  * C — Win32 API — Release x86
- *   WU-4: Anti-Replay (session seed, random skip, command hash)
- *   WU-4: Anti-Rejection (XOR header encoding, variable padding)
  */
 
 #ifndef NTOS_ENGINE_H
@@ -30,7 +28,7 @@ typedef struct {
     unsigned char header;     /* 0xA1 */
     unsigned char type;       /* Action type */
     unsigned short length;    /* Packet length */
-    unsigned short sequence;  /* Sequence number */
+    unsigned short sequence;  /* Protocol sequence number */
     unsigned int   checksum;  /* Packet checksum */
 } NTOS_PROTOCOL_HEADER;
 
@@ -97,19 +95,10 @@ void ko_engine_xor_packet(BYTE* data, unsigned int length, unsigned int key);
 /* Calculate packet checksum (X3 custom hash) */
 unsigned int ko_engine_checksum(const BYTE* data, unsigned int length);
 
-/* WU-4: Initialize anti-replay session (seed + skip pattern) */
+/* Session management (for packet re-sends) */
 void ntos_engine_init_session(void);
-
-/* WU-4: Get current session seed (for debugging/monitoring) */
 unsigned int ntos_engine_get_session_seed(void);
-
-/* WU-4: Force re-initialize session (changes seed + skip pattern) */
 void ntos_engine_force_new_session(void);
-
-/* WU-4: Get current anti-replay sequence number */
-unsigned int ntos_engine_get_sequence(void);
-
-/* WU-4: Force a specific packet to be sent (don't skip even if in skip zone) */
 void ntos_engine_force_send(int force);
 
 #ifdef __cplusplus

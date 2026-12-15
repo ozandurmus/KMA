@@ -34,10 +34,6 @@ ntos_bot/
 ├── ntos_auto_launcher/           — Auto game launcher (EXE)
 │   ├── src/auto_launcher.c
 │   └── ntos_auto_launcher.vcxproj
-├── ntos_bypass/                  — Anti-cheat bypass (archive, not built by default)
-│   ├── include/ntos_bypass.h
-│   ├── src/ntos_bypass.c
-│   └── ntos_bypass.vcxproj
 ├── scripts/                      — Helper scripts
 │   ├── inject.bat                — Manual deployment
 │   └── config_check.bat

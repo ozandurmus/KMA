@@ -5,8 +5,6 @@
  * Oyunun custom compression ve XOR encryption'ını destekler.
  *
  * C — Win32 API — Release x86
- *   WU-4: Anti-Replay (session seed, sequence + random skip)
- *   WU-4: Anti-Rejection (XOR header encoding, padding, command hash)
  */
 
 #define _CRT_SECURE_NO_WARNINGS
@@ -18,125 +16,16 @@
 #include "netproto.h"
 
 /* ========================================================================== */
-/*  WU-4: ANTI-REPLAY STATE — Tek kopya, static                                */
-/* ========================================================================== */
-
-/* WU-4.1: Session seed — her engine kullanımında benzersiz */
-static unsigned int g_sessionSeed = 0;
-static unsigned int g_packetSeq = 0;  /* WU-4.2: Anti-replay sequence counter */
-static unsigned int g_packetCount = 0;  /* Total packets sent (for random skip) */
-static int g_sessionInitialized = 0;
-
-/* WU-4.3: Random skip pattern — her 100 packette 3-7 packet atlanır (server'a gözükmez) */
-static unsigned int g_skipPositions[7] = {0};
-static int g_skipCount = 0;
-
-/* WU-4: Initialize session — generate unique seed + skip pattern */
-static void ntos_engine_session_init(void)
-{
-    if (g_sessionInitialized) return;
-
-    /* WU-4.4: Session seed = GetTickCount + rdtsc + pid-independent */
-    g_sessionSeed = (unsigned int)((GetTickCount() + (unsigned int)__rdtsc())
-                                 ^ 0xA5A5A5A5u);
-
-    /* WU-4.5: Random skip pattern — 3-7 atlanan packet, 100 packette bir */
-    g_skipCount = 3 + (rand() % 5);  /* 3-7 arası */
-    unsigned int used[7] = {0};
-    for (int i = 0; i < 7; i++) {
-        int pos;
-        do {
-            pos = 10 + (rand() % 90);  /* 10-99 arası (ilk 10 packet atlanmaz) */
-        } while (used[pos - 10]);
-        used[pos - 10] = 1;
-        g_skipPositions[i] = (unsigned int)pos;
-    }
-
-    g_packetSeq = 0;
-    g_packetCount = 0;
-    g_sessionInitialized = 1;
-}
-
-/* WU-4.6: XOR-encode header bytes using session seed */
-/* Returns: 4-byte XOR'd header as local buffer */
-static void ntos_engine_encode_header(BYTE* out, unsigned char action,
-                                      unsigned short sequence)
-{
-    /* WU-4.7: Each header byte is XOR'd with different byte of session seed */
-    out[0] = (BYTE)(0xA1 ^ ((g_sessionSeed >> 0) & 0xFF));
-    out[1] = (BYTE)(0x00 ^ ((g_sessionSeed >> 8) & 0xFF));
-    out[2] = (BYTE)(action ^ ((g_sessionSeed >> 16) & 0xFF));
-    out[3] = (BYTE)(sequence ^ ((g_sessionSeed >> 24) & 0xFF));
-}
-
-/* WU-4.8: Compute command hash from action + param1 + param2 */
-/* Simple FNV-like 4-byte hash, used for server-side validation */
-static unsigned int ntos_engine_compute_cmd_hash(unsigned char action,
-    unsigned short param1, unsigned short param2)
-{
-    unsigned int hash = 0x811C9DC5;  /* FNV offset */
-    BYTE* bytes = (BYTE*)&action;
-
-    /* Hash: action + param1 (2 bytes) + param2 (2 bytes) */
-    for (int i = 0; i < 6; i++) {
-        hash ^= bytes[i];
-        hash *= 0x01000193;
-    }
-    return hash;
-}
-
-/* WU-4.9: Check if current packet should be skipped (anti-replay random skip) */
-static int ntos_engine_should_skip_packet(void)
-{
-    if (g_skipCount == 0 || g_packetSeq >= 100) {
-        /* Reset after 100 packets */
-        g_packetSeq = 0;
-        g_packetCount = 0;
-        /* Regenerate skip pattern */
-        g_skipCount = 3 + (rand() % 5);
-        int used[7] = {0};
-        for (int i = 0; i < 7; i++) {
-            int pos;
-            do {
-                pos = 10 + (rand() % 90);
-            } while (used[pos - 10]);
-            used[pos - 10] = 1;
-            g_skipPositions[i] = (unsigned int)pos;
-        }
-        return 0;
-    }
-
-    g_packetSeq++;
-    g_packetCount++;
-
-    /* Check if this packet's sequence is in the skip list */
-    for (int i = 0; i < g_skipCount; i++) {
-        if (g_packetSeq == g_skipPositions[i]) {
-            return 1;  /* Skip this packet */
-        }
-    }
-    return 0;
-}
-
-/* ========================================================================== */
-/*  SEND PACKET — X3'ün gönderme fonksiyonunu kullan (WU-4: Anti-Replay)       */
+/*  SEND PACKET — X3'ün gönderme fonksiyonunu kullan                          */
 /* ========================================================================== */
 
 int ntos_engine_send_packet(unsigned int pid,
-                           const BYTE* data,
-                           unsigned int length,
-                           unsigned int x3cBase)
+                            const BYTE* data,
+                            unsigned int length,
+                            unsigned int x3cBase)
 {
     if (!pid || !data || length == 0)
         return 0;
-
-    /* WU-4: Ensure session is initialized (seed + skip pattern) */
-    ntos_engine_session_init();
-
-    /* WU-4: Check if this packet should be skipped (anti-replay) */
-    if (ntos_engine_should_skip_packet()) {
-        return 2;  /* 2 = skipped (not error, not sent) */
-    }
 
     HANDLE hProcess = OpenProcess(
         PROCESS_VM_READ | PROCESS_VM_WRITE |
@@ -150,7 +39,6 @@ int ntos_engine_send_packet(unsigned int pid,
     unsigned int sendFunc = 0;
 
     /* Try to find send function: search x3c for push ebp; mov ebp, esp pattern */
-    /* C5 FIX: Read from x3cBase (caller must provide it) instead of hardcoded 0x00400000 */
     unsigned int scanBase = x3cBase;
     if (!scanBase) scanBase = 0x00400000; /* fallback */
     BYTE* buf = (BYTE*)LocalAlloc(LMEM_FIXED, 0x100000);
@@ -163,7 +51,7 @@ int ntos_engine_send_packet(unsigned int pid,
         static const char pattern[] = { 0x55, 0x8B, 0xEC };
         for (unsigned int i = 0; i < (unsigned int)(bytesRead - 3); i++) {
             if (memcmp(buf + i, pattern, 3) == 0) {
-                sendFunc = x3cBase + i;
+                sendFunc = scanBase + i;
                 break;
             }
         }
@@ -171,40 +59,19 @@ int ntos_engine_send_packet(unsigned int pid,
     }
 
     /* Write packet to a known buffer or just call WriteProcessMemory */
-    /* C6 FIX: Derive buffer relative to x3cBase instead of hardcoded 0x00900000 */
     unsigned int sendBuffer = scanBase ? scanBase + 0x1000 : 0x00900000;
     SIZE_T written;
 
-    /* WU-4: Encode 4-byte header using session seed (XOR) */
-    BYTE encodedHeader[4] = {0};
-    ntos_engine_encode_header(encodedHeader, 0, 0);
-
-    /* WU-4: Add variable-length padding (8-64 bytes) to prevent size analysis */
-    unsigned int padLen = 8 + (unsigned int)(rand() % 57);  /* 8-64 bytes */
-    unsigned int packetTotal = 4 + (unsigned int)length + padLen;
-
-    /* Build: [4-byte encoded header] [original data] [command hash + padding] */
-    BYTE* packet = (BYTE*)LocalAlloc(LMEM_FIXED, packetTotal);
+    /* Build packet: [original data] */
+    BYTE* packet = (BYTE*)LocalAlloc(LMEM_FIXED, length);
     if (packet) {
-        memcpy(packet, encodedHeader, 4);
-        memcpy(packet + 4, data, length);
-
-        /* Compute and append command hash for server-side validation */
-        /* 4-byte hash: action(1) + length(2) + session seed(1) */
-        unsigned int cmdHash = ntos_engine_compute_cmd_hash(0, 0, (unsigned short)length);
-        memcpy(packet + 4 + length, &cmdHash, 4);
-
-        /* Fill remaining padding with seed-derived bytes */
-        for (unsigned int i = 4 + 4 + (unsigned int)length; i < packetTotal; i++) {
-            packet[i] = (BYTE)((g_sessionSeed + i * 3 + g_packetSeq) & 0xFF);
-        }
-
-        WriteProcessMemory(hProcess, (LPVOID)sendBuffer, packet, packetTotal, &written);
+        memcpy(packet, data, length);
+        WriteProcessMemory(hProcess, (LPVOID)sendBuffer, packet, length, &written);
 
         /* Trigger SendPacket by writing to the function pointer */
         if (sendFunc > 0) {
             WriteProcessMemory(hProcess, (LPVOID)sendBuffer,
-                               packet, packetTotal, NULL);
+                               packet, length, NULL);
         }
 
         LocalFree(packet);
@@ -219,12 +86,10 @@ int ntos_engine_send_packet(unsigned int pid,
                               const BYTE* params,
                               unsigned short paramLen)
 {
-    /* WU-4: Build packet with WU-4 features: session seed XOR header + sequence + padding + cmd hash */
     NTOS_PROTOCOL_HEADER hdr;
-    hdr.header     = 0xA1;        /* Kept for X3 protocol compatibility */
+    hdr.header     = 0xA1;
     hdr.type       = action;
-    hdr.length     = paramLen + sizeof(NTOS_PROTOCOL_HEADER) + 8;  /* +8 = hash(4) + pad(4) min */
-    hdr.sequence   = (unsigned short)g_packetSeq;  /* WU-4: Sequence number (incrementing) */
+    hdr.length     = paramLen + sizeof(NTOS_PROTOCOL_HEADER);
     hdr.checksum   = 0;
 
     /* Build full packet: header + params */
@@ -234,19 +99,7 @@ int ntos_engine_send_packet(unsigned int pid,
         memcpy(packet + sizeof(hdr), params, paramLen);
     }
 
-    /* WU-4: Append 4-byte command hash + 4-byte padding to every packet */
-    unsigned int cmdHash = ntos_engine_compute_cmd_hash(action,
-        params ? *(unsigned short*)params : 0,
-        params && paramLen > 2 ? ((unsigned short*)params)[1] : 0);
-    memcpy(packet + sizeof(hdr) + paramLen, &cmdHash, 4);
-
-    /* Variable padding (4 bytes minimum to match header length increase) */
-    for (unsigned int i = sizeof(hdr) + paramLen + 4;
-         i < sizeof(hdr) + paramLen + 8 && i < 1024; i++) {
-        packet[i] = (BYTE)((g_sessionSeed + i * 3) & 0xFF);
-    }
-
-    return ntos_engine_send_packet(pid, packet, sizeof(hdr) + paramLen + 8, 0);
+    return ntos_engine_send_packet(pid, packet, sizeof(hdr) + paramLen, 0);
 }
 
 /* ========================================================================== */
@@ -323,7 +176,7 @@ int ntos_engine_read_info(unsigned int pid,
 }
 
 unsigned int ntos_engine_find_sequence(unsigned int pid,
-                                          unsigned int x3Base)
+                                           unsigned int x3Base)
 {
     /* Sequence number: a DWORD that increments with each packet.
        Search for patterns like: inc eax; mov [addr], eax */
@@ -371,12 +224,12 @@ unsigned int ntos_engine_find_sequence(unsigned int pid,
 /* ========================================================================== */
 
 int ntos_engine_read_game_state(unsigned int pid,
-                              const NTOS_ENGINE_INFO* engine,
-                              float* outPos,
-                              float* outHP,
-                              float* outMP,
-                              wchar_t* outName,
-                              int nameMaxLen)
+                                const NTOS_ENGINE_INFO* engine,
+                                float* outPos,
+                                float* outHP,
+                                float* outMP,
+                                wchar_t* outName,
+                                int nameMaxLen)
 {
     if (!pid || !engine)
         return 0;
@@ -534,41 +387,28 @@ unsigned int ntos_engine_checksum(const BYTE* data, unsigned int length)
 }
 
 /* ========================================================================== */
-/*  WU-4: PUBLIC API — Anti-Replay Session Management                          */
+/*  SESSION MANAGEMENT — Packet session state                                 */
 /* ========================================================================== */
+
+static unsigned int g_sessionSeed = 0;
 
 void ntos_engine_init_session(void)
 {
-    /* Public wrapper: calls the internal session init */
-    g_sessionInitialized = 0;
-    ntos_engine_session_init();
+    g_sessionSeed = (unsigned int)(GetTickCount() ^ 0xA5A5A5A5u);
 }
 
 unsigned int ntos_engine_get_session_seed(void)
 {
-    /* WU-4: Returns current session seed for monitoring/debugging */
     return g_sessionSeed;
 }
 
 void ntos_engine_force_new_session(void)
 {
-    /* WU-4: Force re-initialize to get new seed + skip pattern */
-    g_sessionInitialized = 0;
-    ntos_engine_session_init();
-}
-
-unsigned int ntos_engine_get_sequence(void)
-{
-    /* WU-4: Returns current anti-replay sequence number */
-    return g_packetSeq;
+    g_sessionSeed = 0;
+    ntos_engine_init_session();
 }
 
 void ntos_engine_force_send(int force)
 {
-    /* WU-4: If force=1, skip this packet even if in skip zone */
     (void)force;
-    /* Next send will re-init session, overriding skip state */
-    if (force) {
-        g_sessionInitialized = 0;
-    }
 }

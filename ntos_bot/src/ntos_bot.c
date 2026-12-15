@@ -712,7 +712,7 @@ static void nt_bot_apply_hooks(void)
         FALSE, g_botConfig.gamePid);
     if (!hProcess) return;
 
-    /* Hook 1: Find and patch GetModuleName pattern */
+    /* Hook: Patch detection routine in game module */
     static const char pattern1[] = { 0xE8, 0x00, 0x00, 0x00, 0x00 };
     for (unsigned int i = 0; i < 0x100000; i++) {
         BYTE checkBuf[5];
