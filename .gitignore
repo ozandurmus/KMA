@@ -1,0 +1,28 @@
+# Build outputs
+Release/
+Debug/
+*.obj
+*.lib
+*.exp
+*.ilk
+*.pdb
+*.idb
+*.sdf
+*.opensdf
+
+# Visual Studio
+*.user
+*.suo
+.vs/
+
+# Backup files
+*.bak
+*.old
+*.orig
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Config (local overrides)
+*.local
