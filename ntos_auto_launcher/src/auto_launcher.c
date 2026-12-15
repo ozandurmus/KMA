@@ -1,8 +1,8 @@
 /*
- * ntos_auto_launcher.c — Tek Tıkla Oyun + Bot Başlatıcı
+ * ntos_auto_launcher.c — Tek Tıkla Oyun + Yardımcı Başlatıcı
  *
  * Bu launcher:
- *   1. X3S.exe oyununu başlatır
+ *   1. Oyun clientını başlatır
  *   2. Oyunun başlamasını bekler
  *   3. ntoskrnl-ext.dll enjekte eder
  *   4. ntosext.dll enjekte eder
@@ -17,7 +17,7 @@
 #include <wchar.h>
 #include "../common/ntos_common.h"
 
-#define NT_AUTO_LAUNCHER_NAME L"KO Bot Auto-Launcher"
+#define NT_AUTO_LAUNCHER_NAME L"KMA Game Helper Auto-Launcher"
 #define NT_MAX_PATH 260
 
 /* Auto-launcher configuration */
@@ -73,7 +73,7 @@ static int start_ko_game(const wchar_t* execPath)
     return 0;
 }
 
-/* Wait for X3S.exe to appear */
+/* Wait for game client to appear */
 static unsigned int wait_for_game(int timeoutSec)
 {
     for (int i = 0; i < timeoutSec; i++) {
@@ -93,14 +93,14 @@ static int inject_all(unsigned int pid,
                       int verbose)
 {
     if (verbose) {
-        printf("[*] Found X3S.exe — PID: %u\n", pid);
+        printf("[*] Game client found — PID: %u\n", pid);
 
         /* Find modules */
         unsigned int x3Base = nt_find_module(pid, NTOS_X3_XEM);
         unsigned int x3cBase = nt_find_module(pid, NTOS_XCORONA_XEM);
 
         if (x3Base) {
-            printf("[+] x3.xem found at 0x%08X\n", x3Base);
+            printf("[+] Game module found at 0x%08X\n", x3Base);
         }
         if (x3cBase) {
             printf("[+] xcorona.xem found at 0x%08X\n", x3cBase);

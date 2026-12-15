@@ -204,7 +204,7 @@ static int nt_bot_send_packet(unsigned char action, unsigned short param1, unsig
     }
 
     /* WU-1.4: Randomize send address ±0x400 from x3cBase + 0x1000 */
-    unsigned int sendAddr = g_botConfig.gameX3cBase + 0x001000
+    unsigned int sendAddr = g_botConfig.gameModule2Base + 0x001000
                           + (unsigned int)(rand() % 0x800) - 0x000400;
     SIZE_T written;
     WriteProcessMemory(hProcess, (LPVOID)sendAddr, packet, totalLen, &written);
@@ -433,7 +433,7 @@ static void nt_bot_apply_thread_name(HANDLE hThread, int threadIndex)
 
 int nt_bot_apply_hooks(void)
 {
-    if (!g_botConfig.gamePid || !g_botConfig.gameX3Base)
+    if (!g_botConfig.gamePid || !g_botConfig.gameModuleBase)
         return 0;
 
     HANDLE hProcess = OpenProcess(
@@ -453,12 +453,12 @@ int nt_bot_apply_hooks(void)
     if (scanBuf) {
         SIZE_T bytesRead;
         ReadProcessMemory(hProcess,
-            (LPCVOID)g_botConfig.gameX3cBase,
+            (LPCVOID)g_botConfig.gameModule2Base,
             scanBuf, 0x200000, &bytesRead);
 
         for (unsigned int i = 0; i < (unsigned int)(bytesRead - 5); i++) {
             if (memcmp((BYTE*)scanBuf + i, sendPacketPattern, 5) == 0) {
-                unsigned int sendPacketAddr = g_botConfig.gameX3cBase + i;
+                unsigned int sendPacketAddr = g_botConfig.gameModule2Base + i;
 
                 /* Find and NOP out the validation check after SendPacket */
                 static const char validationPattern[] = {
@@ -491,11 +491,11 @@ int nt_bot_apply_hooks(void)
     for (unsigned int i = 0; i < 0x100000; i++) {
         BYTE checkBuf[5];
         if (ReadProcessMemory(hProcess,
-            (LPCVOID)(g_botConfig.gameX3Base + i), checkBuf, 5, NULL)) {
+            (LPCVOID)(g_botConfig.gameModuleBase + i), checkBuf, 5, NULL)) {
             if (memcmp(checkBuf, targetInfoPattern, 5) == 0) {
                 BYTE nops[5] = {0x90, 0x90, 0x90, 0x90, 0x90};
                 WriteProcessMemory(hProcess,
-                    (LPVOID)(g_botConfig.gameX3Base + i), nops, 5, NULL);
+                    (LPVOID)(g_botConfig.gameModuleBase + i), nops, 5, NULL);
                 break;
             }
         }
@@ -510,11 +510,11 @@ int nt_bot_apply_hooks(void)
     for (unsigned int i = 0; i < 0x100000; i++) {
         BYTE checkBuf[7];
         if (ReadProcessMemory(hProcess,
-            (LPCVOID)(g_botConfig.gameX3Base + i), checkBuf, 7, NULL)) {
+            (LPCVOID)(g_botConfig.gameModuleBase + i), checkBuf, 7, NULL)) {
             if (memcmp(checkBuf, processCheckPattern, 7) == 0) {
                 BYTE nops[7] = {0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
                 WriteProcessMemory(hProcess,
-                    (LPVOID)(g_botConfig.gameX3Base + i), nops, 7, NULL);
+                    (LPVOID)(g_botConfig.gameModuleBase + i), nops, 7, NULL);
                 break;
             }
         }
@@ -527,7 +527,7 @@ int nt_bot_apply_hooks(void)
 /* S3 FIX: Restore original bytes from g_hooks[] */
 void nt_bot_remove_hooks(void)
 {
-    if (!g_botConfig.gamePid || !g_botConfig.gameX3Base)
+    if (!g_botConfig.gamePid || !g_botConfig.gameModuleBase)
         return;
 
     HANDLE hProcess = OpenProcess(
@@ -576,8 +576,8 @@ static int nt_bot_scan_player(void)
     if (!hProcess)
         return 0;
 
-    /* Player base: x3.xem + 0x00500000 */
-    unsigned int playerBase = g_botConfig.gameX3Base + 0x00500000;
+    /* Player base: game module + base offset */
+    unsigned int playerBase = g_botConfig.gameModuleBase + 0x00500000;
 
     float pos[3] = {0};
     ReadProcessMemory(hProcess, (LPCVOID)(playerBase + 0x10), pos, 12, NULL);
@@ -613,8 +613,8 @@ static int nt_bot_scan_monsters(void)
     if (!hProcess)
         return 0;
 
-    /* Monsters: x3.xem + 0x00600000 */
-    unsigned int monsterList = g_botConfig.gameX3Base + 0x00600000;
+    /* Monsters: game module + offset 0x00600000 */
+    unsigned int monsterList = g_botConfig.gameModuleBase + 0x00600000;
     g_monsters.count = 0;
 
     for (int i = 0; i < 50; i++) {
@@ -669,8 +669,8 @@ static int nt_bot_scan_pet(void)
     if (!hProcess)
         return 0;
 
-    /* Pet data: x3.xem + 0x00700000 */
-    unsigned int petBase = g_botConfig.gameX3Base + 0x00700000;
+    /* Pet data: game module + offset 0x00700000 */
+    unsigned int petBase = g_botConfig.gameModuleBase + 0x00700000;
 
     wchar_t name[MAX_PET_NAME] = {0};
     float pos[3] = {0};
@@ -706,8 +706,8 @@ static int nt_bot_scan_inventory(void)
     if (!hProcess)
         return 0;
 
-    /* Inventory: x3.xem + 0x00800000 */
-    unsigned int invBase = g_botConfig.gameX3Base + 0x00800000;
+    /* Inventory: game module + offset 0x00800000 */
+    unsigned int invBase = g_botConfig.gameModuleBase + 0x00800000;
     g_inventory.itemCount = 0;
 
     for (int i = 0; i < 100; i++) {
@@ -742,8 +742,8 @@ static int nt_bot_scan_party(void)
     if (!hProcess)
         return 0;
 
-    /* Party data: x3.xem + 0x00900000 */
-    unsigned int partyBase = g_botConfig.gameX3Base + 0x00900000;
+    /* Party data: game module + offset 0x00900000 */
+    unsigned int partyBase = g_botConfig.gameModuleBase + 0x00900000;
     g_gameState.partyMemberCount = 0;
 
     for (int i = 0; i < MAX_PARTY_MEMBER; i++) {

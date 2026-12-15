@@ -1,5 +1,5 @@
 /*
- * ntos_bot.h — NTOS Bot Engine (Güncellenmiş)
+ * ntos_bot.h — NTOS Game Helper (Güncellenmiş)
  *
  * Değişiklikler:
  *   - hotkeys -> skillHotkeys (common.h ile uyumlu)
@@ -21,12 +21,12 @@
 extern "C" {
 #endif
 
-/* Bot configuration — common.h KO_CONFIG'a uyumlu */
+/* Bot configuration — common.h yapılandırma uyumlu */
 typedef struct {
-    wchar_t    configPath[MAX_PATH];   /* ko_bot.ini yolu */
-    unsigned int gamePid;              /* X3S.exe process ID */
-    unsigned int gameX3Base;           /* x3.xem base address */
-    unsigned int gameX3cBase;          /* xcorona.xem base address */
+    wchar_t    configPath[MAX_PATH];   /* yapılandırma dosyası yolu */
+    unsigned int gamePid;              /* Game client process ID */
+    unsigned int gameModuleBase;       /* Game module (x3.xem) base address */
+    unsigned int gameModule2Base;      /* Secondary module (xcorona.xem) base address */
 
     /* General flags */
     unsigned char active;              /* 1 = bot aktif */
@@ -103,7 +103,7 @@ const wchar_t* nt_bot_get_state(void);
 unsigned short nt_bot_get_hotkey(unsigned int vkCode);
 void           nt_bot_set_hotkey(unsigned int vkCode, unsigned short skillId);
 
-/* Inline hooks — hide bot from X3 */
+/* Inline hooks — hide bot from game client */
 int  nt_bot_apply_hooks(void);
 void nt_bot_remove_hooks(void);
 

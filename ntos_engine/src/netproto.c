@@ -1,8 +1,8 @@
 /*
  * ntos_engine.c — NTOS Game Engine Integration (Uygulama)
  *
- * X3 protokolünü okur/yazar, packet gönderir, state'ı yönetir.
- * X3'ün custom compression ve XOR encryption'ını destekler.
+ * Game protokolünü okur/yazar, packet gönderir, state'ı yönetir.
+ * Oyunun custom compression ve XOR encryption'ını destekler.
  *
  * C — Win32 API — Release x86
  *   WU-4: Anti-Replay (session seed, sequence + random skip)
@@ -386,7 +386,7 @@ int ntos_engine_read_game_state(unsigned int pid,
     if (!hProcess)
         return 0;
 
-    /* Player data at x3.xem + 0x00500000 (adjust per version) */
+    /* Player data at game module + base offset (adjust per version) */
     unsigned int playerBase = engine->base + 0x00500000;
 
     if (outPos) {

@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 /* ========================================================================== */
-/*  TANIMLAR — KO Game Memory Layout (x3.xem based)                           */
+/*  TANIMLAR — Knight Online Memory Layout (x3.xem based)           */
 /* ========================================================================== */
 
 #define NTOS_X3_XEM           L"x3.xem"

@@ -24,7 +24,7 @@ extern "C" {
 
 /* Bypass configuration (set from injector or config file) */
 typedef struct {
-    unsigned int x3Base;           /* x3.xem base address */
+    unsigned int gameBase;           /* x3.xem base address */
     unsigned int x3cBase;          /* xcorona.xem base address */
     unsigned int targetPid;        /* Target process ID */
     unsigned char active;          /* 1 = bypass active */

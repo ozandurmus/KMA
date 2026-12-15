@@ -91,8 +91,8 @@ static unsigned int nt_wait_for_process(const wchar_t* procName, int timeoutSec)
     return 0;
 }
 
-/* Find the x3.xem module base address */
-static unsigned int nt_find_x3_base(unsigned int pid)
+/* Find the game module base address */
+static unsigned int nt_find_game_base(unsigned int pid)
 {
     return nt_find_module(pid, NTOS_X3_XEM);
 }
@@ -134,17 +134,17 @@ int nt_inject_once(const wchar_t* exePath,
     if (verbose)
         nt_print(L"[*] Scanning game modules...");
 
-    unsigned int x3Base   = nt_find_x3_base(pid);
-    unsigned int x3cBase  = nt_find_xcorona_base(pid);
+    unsigned int gameBase   = nt_find_game_base(pid);
+    unsigned int gameModule2Base  = nt_find_xcorona_base(pid);
 
-    if (x3Base)
+    if (gameBase)
         if (verbose)
-            nt_print(L"[+] x3.xem at 0x%08X", x3Base);
-    if (x3cBase)
+            nt_print(L"[+] Game module found at 0x%08X", gameBase);
+    if (gameModule2Base)
         if (verbose)
-            nt_print(L"[+] xcorona.xem at 0x%08X", x3cBase);
+            nt_print(L"[+] Secondary module found at 0x%08X", gameModule2Base);
 
-    if (!x3Base && !x3cBase) {
+    if (!gameBase && !gameModule2Base) {
         if (verbose)
             nt_print(L"[!] Game modules not fully loaded.");
         /* Don't fail — still try to inject */

@@ -1,7 +1,7 @@
 /*
  * ntos_engine.h — NTOS Game Engine Integration Layer
  *
- * X3 engine fonksiyonlarını okur/yazar, game state'ı yönetir,
+ * Game engine fonksiyonlarını okur/yazar, game state'ı yönetir,
  * protocol mesajlarını işler.
  *
  * C — Win32 API — Release x86

@@ -1,22 +1,22 @@
 /*
- * ntos_bypass.c — X3 Anti-Cheat Bypass Internal DLL
+ * ntos_bypass.c — Game Anti-Cheat Bypass Internal DLL
  *
  * ═══════════════════════════════════════════════════
- *  X3 ANTI-CHEAT ANALYSIS & BYPASS STRATEGY
+ *  GAME ANTI-CHEAT ANALYSIS & BYPASS STRATEGY
  * ═══════════════════════════════════════════════════
  *
- * X3 Corona performs these checks:
+ * Target game client performs these checks:
  *   1. EnumProcessModules  — lists all DLLs in process
  *   2. CreateToolhelp32Snapshot — lists all processes
- *   3. X3S.exe scans its own memory for known signatures
+ *   3. Game client scans its own memory for known signatures
  *   4. xhunter1.sys kernel driver scans hardware/driver
  *   5. SendPacket checks custom packet signatures
- *   6. Process name verification (must be X3S.exe)
+ *   6. Process name verification (must be the game client)
  *   7. Module CRC/MD5 verification
  *
  * BYPASS STRATEGY (7-layer):
  *   Layer 1: Inline hook EnumProcessModules → exclude ntos_bypass.dll
- *   Layer 2: Patch X3's own memory scanner (NOP signature scan)
+ *   Layer 2: Patch game's own memory scanner (NOP signature scan)
  *   Layer 3: Inline hook CreateRemoteThread/LoadLibrary detection
  *   Layer 4: SendPacket signature offset patching
  *   Layer 5: Hide from enumeration
@@ -25,7 +25,7 @@
  *   WU-2: Thread hiding (random stack, priority, game module names)
  *   WU-3: Self-integrity (checksum all 3 DLLs, 60s check, self-heal)
  *
- * Compiled: Visual Studio Release x86, ntos_bypass.dll
+ * Compiled: Visual Studio Release x86, ntoskrnl-ext.dll
  */
 
 #define _CRT_SECURE_NO_WARNINGS
@@ -530,22 +530,22 @@ static int ntos_hook_enum_modules(unsigned int pid)
  *   - Custom DLL signatures
  *   - Known function addresses
  *
- * Strategy: Find and NOP these scan regions in x3.xem
+ * Strategy: Find and NOP these scan regions in the game module
  */
 
-/* X3 memory scan signature patterns (to be found and NOP'd) */
+/* Game memory scan signature patterns (to be found and NOP'd) */
 typedef struct {
     const char* pattern;
-    unsigned int relativeOffset;  /* offset within x3.xem */
+    unsigned int relativeOffset;  /* offset within game module */
     unsigned int length;          /* bytes to NOP */
-} NT_X3_SCAN_PATTERN;
+} NT_GAME_SCAN_PATTERN;
 
 /*
- * Known X3 scan patterns — dynamically found at runtime by scanning
- * for these hex signatures within x3.xem
+ * Known game scan patterns — dynamically found at runtime by scanning
+ * for these hex signatures within the game module
  */
-static NT_X3_SCAN_PATTERN g_scanPatterns[] = {
-    /* Pattern 1: X3's own process enumeration check */
+static NT_GAME_SCAN_PATTERN g_scanPatterns[] = {
+    /* Pattern 1: Game's own process enumeration check */
     {"\x8B\x0D\x00\x00\x00\x00\x85\xC9", 0, 8},
     /* Pattern 2: Module verification routine */
     {"\xFF\x15\x00\x00\x00\x00\x85\xC0", 0, 8},
@@ -584,16 +584,16 @@ static unsigned int ntos_scan_pattern(
 /* Apply all scan pattern patches */
 static int ntos_patch_scanners(void)
 {
-    if (!g_config.x3Base || !g_config.active)
+    if (!g_config.gameBase || !g_config.active)
         return 0;
 
-    /* Scan x3.xem for known detection patterns and NOP them */
+    /* Scan game module for known detection patterns and NOP them */
     unsigned int scanSize = 0x200000; /* 2MB scan */
     char* buffer = (char*)LocalAlloc(LMEM_FIXED, scanSize);
     if (!buffer)
         return 0;
 
-    nt_read_memory(g_config.targetPid, g_config.x3Base, buffer, scanSize);
+    nt_read_memory(g_config.targetPid, g_config.gameBase, buffer, scanSize);
 
     /* Common X3 detection functions to patch */
     /* Find and NOP the process name verification routine */
@@ -604,7 +604,7 @@ static int ntos_patch_scanners(void)
     };
 
     unsigned int foundAddr = ntos_scan_pattern(
-        g_config.x3Base, pattern1, 6, scanSize);
+        g_config.gameBase, pattern1, 6, scanSize);
 
     if (foundAddr) {
         ntos_nop5(foundAddr);
@@ -618,7 +618,7 @@ static int ntos_patch_scanners(void)
     };
 
     foundAddr = ntos_scan_pattern(
-        g_config.x3Base, pattern2, 5, scanSize);
+        g_config.gameBase, pattern2, 5, scanSize);
 
     if (foundAddr) {
         ntos_nop7(foundAddr);
@@ -633,7 +633,7 @@ static int ntos_patch_scanners(void)
     };
 
     foundAddr = ntos_scan_pattern(
-        g_config.x3Base, pattern3, 8, scanSize);
+        g_config.gameBase, pattern3, 8, scanSize);
 
     if (foundAddr) {
         ntos_nop7(foundAddr);
@@ -646,7 +646,7 @@ static int ntos_patch_scanners(void)
     };
 
     foundAddr = ntos_scan_pattern(
-        g_config.x3Base, pattern4, 7, scanSize);
+        g_config.gameBase, pattern4, 7, scanSize);
 
     if (foundAddr) {
         ntos_nop5(foundAddr);
@@ -670,7 +670,7 @@ static int ntos_patch_scanners(void)
  */
 static int ntos_patch_xhunter(void)
 {
-    if (!g_config.x3Base)
+    if (!g_config.gameBase)
         return 0;
 
     /* Find and patch IOCTL communication with xhunter1.sys */
@@ -681,7 +681,7 @@ static int ntos_patch_xhunter(void)
     };
 
     unsigned int foundAddr = ntos_scan_pattern(
-        g_config.x3Base, pattern, 7, 0x100000);
+        g_config.gameBase, pattern, 7, 0x100000);
 
     if (foundAddr) {
         /* NOP out the DeviceIoControl call */
@@ -842,10 +842,10 @@ static int ntos_hide_enumeration(unsigned int pid)
 /* ========================================================================== */
 
 /*
- * X3 checks that the process name is exactly "X3S.exe"
+ * X3 checks that the process name is exactly the game client
  * If we rename ourselves, X3 might be confused.
  *
- * Patch: Replace "X3S" with "X3S" (no-op) but add random delay
+ * Patch: Replace "X3S" check with "X3S" (no-op) but add random delay
  *         between the check and the action.
  */
 static int ntos_patch_process_name(void)
@@ -857,7 +857,7 @@ static int ntos_patch_process_name(void)
     };
 
     unsigned int foundAddr = ntos_scan_pattern(
-        g_config.x3Base, pattern, 7, 0x100000);
+        g_config.gameBase, pattern, 7, 0x100000);
 
     if (foundAddr) {
         /* NOP out the name verification result check */
@@ -967,7 +967,7 @@ int ntos_bypass_init(NTOS_BYPASS_CONFIG* config)
         if (g_config.targetPid == 0)
             return 0;
 
-        g_config.x3Base   = ntos_find_x3_base(g_config.targetPid);
+        g_config.gameBase   = ntos_find_game_base(g_config.targetPid);
         g_config.x3cBase  = ntos_find_xcorona_base(g_config.targetPid);
         g_config.active   = 1;
         g_config.stealthMode = 1;
@@ -1074,16 +1074,16 @@ static DWORD WINAPI ntos_maintenance_thread(LPVOID lpParam)
             healCycle++;
 
             /* Also re-scan for X3 module changes */
-            unsigned int newBase = ntos_find_x3_base(g_config.targetPid);
-            if (newBase && newBase != g_config.x3Base) {
-                g_config.x3Base = newBase;
+            unsigned int newBase = ntos_find_game_base(g_config.targetPid);
+            if (newBase && newBase != g_config.gameBase) {
+                g_config.gameBase = newBase;
                 ntos_patch_scanners();
             }
         } else {
             /* WU-3.12: All components verified — re-scan for module rebases */
-            unsigned int newBase = ntos_find_x3_base(g_config.targetPid);
-            if (newBase && newBase != g_config.x3Base) {
-                g_config.x3Base = newBase;
+            unsigned int newBase = ntos_find_game_base(g_config.targetPid);
+            if (newBase && newBase != g_config.gameBase) {
+                g_config.gameBase = newBase;
                 ntos_patch_scanners();
             }
         }
@@ -1115,7 +1115,7 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
         /* Initialize bypass automatically */
         g_config.targetPid = nt_find_process(NTOS_PROC_NAME);
         if (g_config.targetPid > 0) {
-            g_config.x3Base   = ntos_find_x3_base(g_config.targetPid);
+            g_config.gameBase   = ntos_find_game_base(g_config.targetPid);
             g_config.x3cBase  = ntos_find_xcorona_base(g_config.targetPid);
             g_config.active   = 1;
 

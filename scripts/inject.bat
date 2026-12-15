@@ -50,13 +50,13 @@ echo [+] Components copied!
 
 echo.
 echo [*] Starting target application...
-start "" "%KO_GAME_DIR%\X3S.exe"
+start "" "%KO_GAME_DIR%\gameclient.exe"
 echo.
 echo [*] Waiting for application to start...
 timeout /t 10 /nobreak >nul
 
 echo [*] Finding target process...
-for /f "tokens=*" %%P in ('tasklist /FI "IMAGENAME eq X3S.exe" /FO CSV 2^>nul ^| findstr /c:"X3S.exe"') do (
+for /f "tokens=*" %%P in ('tasklist /FI "IMAGENAME eq gameclient.exe" /FO CSV 2^>nul ^| findstr /c:"gameclient.exe"') do (
     for /f "tokens=2 delims=," %%A in ("%%P") do set PID=%%~A
 )
 

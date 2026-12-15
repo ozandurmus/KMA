@@ -35,10 +35,10 @@ if exist "%KO_ROOT%system.cfg" (
 echo.
 echo [Check] Game directory:
 set GAME_DIR=C:\NTTGame\KnightOnlineEn
-if exist "%GAME_DIR%\X3S.exe" (
-    echo   [OK] X3S.exe found at: %GAME_DIR%
+if exist "%GAME_DIR%\gameclient.exe" (
+    echo   [OK] gameclient.exe found at: %GAME_DIR%
 ) else (
-    echo   [!!] X3S.exe not found at: %GAME_DIR%
+    echo   [!!] gameclient.exe not found at: %GAME_DIR%
     echo        Edit build.bat and inject.bat with correct path.
 )
 
