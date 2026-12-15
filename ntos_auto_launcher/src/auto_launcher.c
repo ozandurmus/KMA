@@ -1,12 +1,11 @@
 /*
- * ntos_auto_launcher.c — Tek Tıkla Oyun + Yardımcı Başlatıcı
+ * ntos_auto_launcher.c — Tek Tıkla Oyun + Bot Başlatıcı
  *
  * Bu launcher:
  *   1. Oyun clientını başlatır
  *   2. Oyunun başlamasını bekler
- *   3. ntoskrnl-ext.dll enjekte eder
- *   4. ntosext.dll enjekte eder
- *   5. Oyun kapanana kadar izler
+ *   3. ntosext.dll (bot engine) enjekte eder
+ *   4. Oyun kapanana kadar izler
  *
  * C — Win32 API — Release x86
  */
@@ -24,7 +23,6 @@
 typedef struct {
     wchar_t koExecPath[NT_MAX_PATH];
     wchar_t koRootPath[NT_MAX_PATH];
-    wchar_t bypassDllPath[NT_MAX_PATH];
     wchar_t botDllPath[NT_MAX_PATH];
     int     waitForGame;
     int     verbose;
@@ -86,9 +84,8 @@ static unsigned int wait_for_game(int timeoutSec)
     return 0;
 }
 
-/* Inject DLLs into game process */
-static int inject_all(unsigned int pid,
-                      const wchar_t* bypassPath,
+/* Inject bot DLL into game process */
+static int inject_bot(unsigned int pid,
                       const wchar_t* botPath,
                       int verbose)
 {
@@ -107,19 +104,11 @@ static int inject_all(unsigned int pid,
         }
     }
 
-    /* Inject bypass DLL */
-    if (bypassPath[0]) {
-        if (verbose) printf("[*] Injecting bypass DLL...\n");
-        if (nt_inject_dll(pid, bypassPath)) {
-            if (verbose) printf("[+] Bypass injected!\n");
-        }
-    }
-
     /* Inject bot DLL */
     if (botPath[0]) {
-        if (verbose) printf("[*] Injecting bot DLL...\n");
+        if (verbose) printf("[*] Injecting bot engine...\n");
         if (nt_inject_dll(pid, botPath)) {
-            if (verbose) printf("[+] Bot injected!\n");
+            if (verbose) printf("[+] Bot engine injected!\n");
         }
     }
 
@@ -165,11 +154,9 @@ int nt_auto_launcher_main(int argc, wchar_t* argv[])
     /* Set defaults */
     wchar_t koExecPath[NT_MAX_PATH] = L"C:\\NTTGame\\KnightOnlineEn\\X3S.exe";
     wchar_t koRootPath[NT_MAX_PATH] = L"C:\\NTTGame\\KnightOnlineEn";
-    wchar_t bypassPath[NT_MAX_PATH] = L"";
     wchar_t botPath[NT_MAX_PATH] = L"";
 
     /* Resolve relative DLL paths */
-    combine_path(bypassPath, _countof(bypassPath), selfDir, L"ntoskrnl-ext.dll");
     combine_path(botPath, _countof(botPath), selfDir, L"ntosext.dll");
 
     /* Parse command line */
@@ -178,8 +165,6 @@ int nt_auto_launcher_main(int argc, wchar_t* argv[])
             wcscpy_s(koExecPath, _countof(koExecPath), argv[i] + 7);
         } else if (_wcsnicmp(argv[i], L"--root=", 7) == 0) {
             wcscpy_s(koRootPath, _countof(koRootPath), argv[i] + 7);
-        } else if (_wcsnicmp(argv[i], L"--bypass=", 9) == 0) {
-            wcscpy_s(bypassPath, _countof(bypassPath), argv[i] + 9);
         } else if (_wcsnicmp(argv[i], L"--bot=", 6) == 0) {
             wcscpy_s(botPath, _countof(botPath), argv[i] + 6);
         } else if (_wcsicmp(argv[i], L"--quiet") == 0) {
@@ -211,8 +196,8 @@ int nt_auto_launcher_main(int argc, wchar_t* argv[])
         /* Wait for game to initialize */
         Sleep(5000);
 
-        /* Inject DLLs */
-        inject_all(pid, bypassPath, botPath, 1);
+        /* Inject bot */
+        inject_bot(pid, botPath, 1);
 
         printf("[+] Bot is active! Press Ctrl+C to exit.\n\n");
 

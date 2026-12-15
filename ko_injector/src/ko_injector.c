@@ -4,8 +4,8 @@
  * Features:
  *   - Locates target game process
  *   - Finds game modules (x3.xem, xcorona.xem)
- *   - Injects ntoskrnl-ext.dll (bypass component)
  *   - Injects ntosext.dll (bot engine)
+ *   - Injects netproto.dll (network protocol handler)
  *   - Optional auto-restart monitoring
  *
  * C — Win32 API — Release x86
@@ -108,13 +108,12 @@ static unsigned int nt_find_xcorona_base(unsigned int pid)
 /* ========================================================================== */
 
 int nt_inject_once(const wchar_t* exePath,
-                   const wchar_t* bypassPath,
                    const wchar_t* botPath,
                    int verbose)
 {
     (void)exePath;
     if (verbose)
-        nt_print(L"[*] Process Instrumentation Framework v3.0");
+        nt_print(L"[*] Game Helper Framework v3.0");
 
     /* Step 1: Find target game process */
     if (verbose)
@@ -150,36 +149,22 @@ int nt_inject_once(const wchar_t* exePath,
         /* Don't fail — still try to inject */
     }
 
-    /* Step 3: Inject bypass component */
-    if (bypassPath && bypassPath[0]) {
-        if (verbose)
-            nt_print(L"[*] Loading component: %s", bypassPath);
-
-        if (nt_inject_dll(pid, bypassPath)) {
-            if (verbose)
-                nt_print(L"[+] Component loaded.");
-        } else {
-            if (verbose)
-                nt_print(L"[!] Component load failed. Code: %lu", GetLastError());
-        }
-    }
-
-    /* Step 4: Inject bot extension */
+    /* Step 3: Inject bot extension */
     if (botPath && botPath[0]) {
         if (verbose)
-            nt_print(L"[*] Loading extension: %s", botPath);
+            nt_print(L"[*] Loading bot engine: %s", botPath);
 
         if (nt_inject_dll(pid, botPath)) {
             if (verbose)
-                nt_print(L"[+] Extension loaded.");
+                nt_print(L"[+] Bot engine loaded.");
         } else {
             if (verbose)
-                nt_print(L"[!] Extension load failed. Code: %lu", GetLastError());
+                nt_print(L"[!] Bot engine load failed. Code: %lu", GetLastError());
         }
     }
 
     if (verbose)
-        nt_print(L"[✓] Instrumentation active.");
+        nt_print(L"[✓] Game helper is active.");
 
     return 1;
 }
@@ -192,17 +177,7 @@ int nt_run_injector(LAUNCHER_CONFIG* config)
     nt_get_self_path(selfDir, _countof(selfDir));
 
     /* Resolve relative paths to absolute */
-    wchar_t bypassAbs[MAX_PATH] = {0};
     wchar_t botAbs[MAX_PATH]    = {0};
-
-    if (config->bypassPath[0]) {
-        /* Check if absolute path */
-        if (config->bypassPath[1] == L':') {
-            wcsncpy_s(bypassAbs, _countof(bypassAbs), config->bypassPath, _TRUNCATE);
-        } else {
-            nt_path_combine(bypassAbs, _countof(bypassAbs), selfDir, config->bypassPath);
-        }
-    }
 
     if (config->botPath[0]) {
         if (config->botPath[1] == L':') {
@@ -214,10 +189,6 @@ int nt_run_injector(LAUNCHER_CONFIG* config)
 
     /* Root path fallback — fill empty paths from root */
     if (config->rootPath[0]) {
-        if (bypassAbs[0] == L'\0') {
-            nt_path_combine(bypassAbs, _countof(bypassAbs),
-                            config->rootPath, NTOS_BYPASS_NAME);
-        }
         if (botAbs[0] == L'\0') {
             nt_path_combine(botAbs, _countof(botAbs),
                             config->rootPath, NTOS_BOT_NAME);
@@ -242,8 +213,8 @@ int nt_run_injector(LAUNCHER_CONFIG* config)
                 Sleep(config->injectDelay);
             }
 
-            /* Inject components */
-            nt_inject_once(config->exePath, bypassAbs, botAbs, config->verbose);
+            /* Inject bot */
+            nt_inject_once(config->exePath, botAbs, config->verbose);
             retryCount = 0;
 
             if (!config->monitor)
@@ -301,7 +272,7 @@ int wmain(int argc, wchar_t* argv[])
         freopen_s(&dummy, "CONIN$", "r", stdin);
     }
 
-    SetConsoleTitleW(L"Process Instrumentation Framework");
+    SetConsoleTitleW(L"Game Helper Framework");
 
     LAUNCHER_CONFIG config;
     memset(&config, 0, sizeof(config));
@@ -311,8 +282,6 @@ int wmain(int argc, wchar_t* argv[])
               L"C:\\NTTGame\\KnightOnlineEn\\X3S.exe", _TRUNCATE);
     wcsncpy_s(config.rootPath, _countof(config.rootPath),
               L"C:\\NTTGame\\KnightOnlineEn", _TRUNCATE);
-    wcsncpy_s(config.bypassPath, _countof(config.bypassPath),
-              NTOS_BYPASS_NAME, _TRUNCATE);
     wcsncpy_s(config.botPath, _countof(config.botPath),
               NTOS_BOT_NAME, _TRUNCATE);
 
@@ -331,9 +300,6 @@ int wmain(int argc, wchar_t* argv[])
         } else if (_wcsnicmp(argv[i], L"--root=", 7) == 0) {
             wcsncpy_s(config.rootPath, _countof(config.rootPath),
                       argv[i] + 7, _TRUNCATE);
-        } else if (_wcsnicmp(argv[i], L"--bypass=", 9) == 0) {
-            wcsncpy_s(config.bypassPath, _countof(config.bypassPath),
-                      argv[i] + 9, _TRUNCATE);
         } else if (_wcsnicmp(argv[i], L"--bot=", 6) == 0) {
             wcsncpy_s(config.botPath, _countof(config.botPath),
                       argv[i] + 6, _TRUNCATE);
@@ -348,7 +314,7 @@ int wmain(int argc, wchar_t* argv[])
 
     if (config.verbose) {
         nt_print(L"╔═══════════════════════════════════════════════╗");
-        nt_print(L"║    Process Instrumentation Framework v3.0    ║");
+        nt_print(L"║         Game Helper Framework v3.0           ║");
         nt_print(L"╚═══════════════════════════════════════════════╝");
         nt_print(L"");
     }

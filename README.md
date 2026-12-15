@@ -1,182 +1,141 @@
-# KMA — Knight Online DLL Enjeksiyonlu Otomasyon Botu
+# KMA — Knight Online Game Helper
 
-Knight Online oyun istemcisine DLL enjekte ederek otomatik oynayan bir bot.
-Anti-cheat (Xigncode3 / xhunter1.sys) atlatma bileşenleri içerir.
+A C-based DLL injection tool for the game Knight Online. Reads game memory (player position, HP, status) and sends game packets using the game's own functions.
 
-## 📁 Proje Yapısı
+## What it does
+
+- **Memory scanning:** Reads player position, HP/MP, target, inventory, party members, and pet data from the game client process.
+- **Auto-battle:** Finds nearby monsters, attacks them, and casts skills based on hotkey configuration (F1–F12).
+- **Auto-pot:** Consumes HP/MP potions when stats fall below configured thresholds.
+- **Auto-loot:** Picks up dropped items when loot is available.
+- **Party management:** Shares buffs with party members when acting as party leader.
+- **Pet control:** Calls and follows the pet, manages pet commands.
+- **Movement:** Wandering mode and targeted movement.
+
+## Project Structure
 
 ```
 ntos_bot/
-├── common/                      — Paylaşılan API
-│   ├── ntos_common.h            — Türler, sabitler, enum'lar
-│   └── ntos_common.c            — Process bul, bellek oku/yaz, DLL inject
-├── ko_injector/                 — Injector (EXE)
+├── common/                       — Shared utilities (process lookup, memory read/write, DLL injection)
+│   ├── ntos_common.h             — Types, constants, enums
+│   └── ntos_common.c
+├── ko_injector/                  — Standalone injector (EXE)
 │   ├── include/ko_injector.h
 │   ├── src/ko_injector.c
 │   └── ko_injector.vcxproj
-├── ntos_bypass/                 — Anti-cheat Bypass (DLL)
+├── ntos_engine/                  — Network protocol handler (DLL)
+│   ├── include/netproto.h
+│   ├── src/netproto.c
+│   └── ntos_engine.vcxproj
+├── ntos_bot/                     — Bot engine (DLL)
+│   ├── include/ntos_bot.h
+│   ├── src/ntos_bot.c
+│   └── ntos_bot.vcxproj
+├── ntos_auto_launcher/           — Auto game launcher (EXE)
+│   ├── src/auto_launcher.c
+│   └── ntos_auto_launcher.vcxproj
+├── ntos_bypass/                  — Anti-cheat bypass (archive, not built by default)
 │   ├── include/ntos_bypass.h
 │   ├── src/ntos_bypass.c
 │   └── ntos_bypass.vcxproj
-├── ntos_engine/                 — Motor API (YENİ!)
-│   ├── include/ntos_engine.h    — Protocol, compression, XOR
-│   ├── src/ntos_engine.c        — SendPacket, state, checksum
-│   └── ntos_engine.vcxproj
-├── ntos_bot/                    — Bot Motoru (DLL)
-│   ├── include/ntos_bot.h       — Bot yapılandırma, genel API
-│   ├── src/ntos_bot.c           — Tek birleşik dosya (3 part → 1)
-│   └── ntos_bot.vcxproj
-├── ntos_auto_launcher/          — Otomatik Başlatıcı (EXE)
-│   ├── src/ntos_auto_launcher.c
-│   └── ntos_auto_launcher.vcxproj
-├── scripts/                     — Yardımcı scriptler
-│   ├── inject.bat               — Manuel enjeksiyon
-│   └── config_check.bat         — Yapılandırma kontrolü
-├── ntos_bot.sln                 — Visual Studio Solution
-├── build.bat                    — Tek tıkla derleme (v2.0)
-├── system.cfg                   — Bot yapılandırma
+├── scripts/                      — Helper scripts
+│   ├── inject.bat                — Manual deployment
+│   └── config_check.bat
+├── ntos_bot.sln                  — Visual Studio Solution
+├── build.bat                     — Build script
+├── system.cfg                    — Bot configuration
 └── README.md
 ```
 
-## 🔧 Yenilikler (v2.0)
+## Build
 
-### ntos_engine.dll — Yeni Modül
-- **Protocol Header:** Oyun paket protokolü yapısı
-- **SendPacket:** Oyunun kendi gönderme fonksiyonunu kullanarak packet gönderim
-- **Engine Info:** SendFunc, RecvFunc, sequence number otomatik bulma
-- **Compression:** Oyun LZSS-benzeri packet sıkıştırma
-- **XOR Encryption:** Basit XOR packet şifreleme
-- **Checksum:** Oyun custom hash hesabı
-- **Game State:** Oyuncu pozisyon, HP, MP, isim okuma
+Requires Visual Studio 2019 or 2022 with Win32 platform.
 
-### ntos_bot.c — Birleştirildi
-- 3 parça → 1 dosya (kopya değişken yok)
-- C++ lambda → static fonksiyon (C'de derlenir)
-- Config alanları common.h ile uyumlu:
-  - `hotkeys` → `skillHotkeys`
-  - `aggroRange` → `minAggroRange`
-  - `hpPotPercent` → `potHPPercent`
-  - `mpPotPercent` → `potMPPercent`
-- `extern static` hataları düzeltildi
-- Buffer overflow kontrolleri eklendi
-
-### Auto-Launcher
-- Oyun başlat → bekle → bypass inject → bot inject → izle → yeniden başlat
-
-## 🎯 Anti-cheat Bypass (7 Katman)
-1. EnumProcessModules hook — DLL gizleme
-2. X3 Memory Scanner NOP — imza taramaları pas geçme
-3. xhunter1.sys patch — kernel driver kontrolleri devre dışı
-4. SendPacket masking — bot packet'ları gizle
-5. Process enumeration hide — görünmezlik
-6. Process name hijack — X3S.exe adını koru
-7. Memory protection — bellek koruma
-
-## 🎮 Bot Özellikleri
-- **Inline Hook:** X3 fonksiyonlarına gizli hook
-- **Pot System:** Otomatik HP/MP pot kullanımı
-- **Attack System:** Mob seçme, skill atma, otomatik savaş
-- **Loot System:** Düşen eşyaları otomatik toplama
-- **Party System:** Party yönetimi, buff paylaşımı
-- **Pet System:** Pet çağırma, takip, komutlar
-- **Hotkey System:** F1-F12 ile skill kontrolü
-- **Movement:** Wander, hedefe hareket
-- **Engine Integration:** X3 protokol okuma/yazma
-
-## 🔨 Derleme
-
-### Gereksinimler
-- Visual Studio 2019 veya 2022
-- Windows SDK
-- Win32 API
-
-### Derle
 ```batch
 build.bat
 ```
 
-### Manuel Derle
-```
-1. ntos_bot.sln'i Visual Studio'da aç
-2. Configuration: Release, Platform: Win32 seç
-3. Build → Build Solution
-```
+Or open `ntos_bot.sln` in Visual Studio, select **Release | Win32**, and **Build → Build Solution**.
 
-## 📦 Çıktı (5 Modül)
-- `ko_injector\Release\ko_injector.exe`
-- `ntos_bypass\Release\ntoskrnl-ext.dll`
-- `ntos_engine\Release\netproto.dll`
-- `ntos_bot\Release\ntosext.dll`
-- `ntos_auto_launcher\Release\auto_launcher.exe`
+## Output
 
-## 🚀 Kullanım
+- `ko_injector\Release\launcher.exe` — Standalone injector
+- `ntos_engine\Release\netproto.dll` — Network protocol handler
+- `ntos_bot\Release\ntosext.dll` — Bot engine
+- `ntos_auto_launcher\Release\auto_launcher.exe` — Auto game launcher
 
-### Yöntem 1: Auto-Launcher (Önerilen)
+## Usage
+
+### Auto-Launcher (recommended)
 ```batch
 ntos_auto_launcher.exe --game="C:\NTTGame\KnightOnlineEn\X3S.exe"
 ```
 
-### Yöntem 2: Enjeksiyon Scripti
+### Manual deployment
 ```batch
 scripts\inject.bat
 ```
 
-### Yöntem 3: Enjectordan El ile
-1. X3S.exe'yi başlat
-2. ko_injector.exe'yi çalıştır
-3. DLL'leri seç ve enjekte et
+### Manual injection
+1. Start the game (X3S.exe)
+2. Run `ko_injector.exe`
+3. Select DLLs and inject
 
-## ⚙️ Yapılandırma (system.cfg)
+## Configuration (system.cfg)
 
 ```ini
 [General]
 enabled=1
-stealth=1
+gamePath=C:\NTTGame\KnightOnlineEn\X3S.exe
+gameRoot=C:\NTTGame\KnightOnlineEn
 scanInterval=500
 actionDelay=150
 
 [Combat]
 autoAttack=1
-dualWield=0
-autoMount=0
-minAggroRange=3.0
-maxTargetLevelDiff=5
+autoSkill=1
+autoDoubleAttack=0
+meleeMode=1
+aggroRange=3.0
+skillRange=5.0
+maxLevelDiff=5
 
 [Loot]
 autoLoot=1
 lootRange=2.0
-warpToTown=1
 
 [Pot]
 autoPot=1
-potHPPercent=50
-potMPPercent=30
+hpPotPercent=50
+mpPotPercent=30
+hpPotId=1001
+mpPotId=1002
+
+[Pet]
+autoPet=1
+petFollowing=1
 
 [Party]
 autoParty=1
-autoBuff=1
-autoPet=1
+buffShare=1
 
 [Movement]
-randomMovement=1
-wanderAngle=30.0
+autoMove=1
+wanderMode=0
+
+[Hotkeys]
+; F1-F12 assigned to skill IDs
+hotkeyF1=1
+hotkeyF2=2
+; ... F3-F12
 ```
 
-## 🐛 Sorun Giderme
+## Troubleshooting
 
-| Sorun | Çözüm |
-|-------|-------|
-| X3S.exe bulunamadı | Oyun açık mı kontrol et |
-| DLL enjeksiyonu başarısız | Admin olarak çalıştır |
-| Bot çalışmıyor | system.cfg'yi kontrol et |
-| X3 banladı | Stealth modu + engine.dll ekle |
-| Oyun çöktü | X3 güncellendi, offset'leri güncelle |
-| Build hatası | VS 2019/2022 + Win32 platform seç |
-
-## 📜 Versiyon Geçmişi
-
-- **v2.0** — ntos_engine modülü, birleşik ntos_bot.c, yapılandırma fix'leri
-- **v1.0** — İlk sürüm: 7 katlı bypass, bot motoru, auto-launcher
-
----
-**by Botum — 2024**
+| Problem | Solution |
+|---------|----------|
+| X3S.exe not found | Make sure the game is running |
+| DLL injection fails | Run as administrator |
+| Bot not working | Check system.cfg settings |
+| Game crashed | Game updated, offsets may need updating |
+| Build error | Use VS 2019/2022 with Win32 platform |
