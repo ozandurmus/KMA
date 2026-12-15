@@ -1,6 +1,7 @@
-# KMA Game Helper — Knight Online Otomasyon Aracı
+# KMA — Knight Online DLL Enjeksiyonlu Otomasyon Botu
 
-Tam özellikli Knight Online yardımcı motoru + tespit kaçınma (anti-detection).
+Knight Online oyun istemcisine DLL enjekte ederek otomatik oynayan bir bot.
+Anti-cheat (Xigncode3 / xhunter1.sys) atlatma bileşenleri içerir.
 
 ## 📁 Proje Yapısı
 
@@ -9,23 +10,23 @@ ntos_bot/
 ├── common/                      — Paylaşılan API
 │   ├── ntos_common.h            — Türler, sabitler, enum'lar
 │   └── ntos_common.c            — Process bul, bellek oku/yaz, DLL inject
-├── ko_injector/                 — Aşama 2: Injector (EXE)
+├── ko_injector/                 — Injector (EXE)
 │   ├── include/ko_injector.h
 │   ├── src/ko_injector.c
 │   └── ko_injector.vcxproj
-├── ntos_bypass/                 — Tespit Kaçınma (DLL)
+├── ntos_bypass/                 — Anti-cheat Bypass (DLL)
 │   ├── include/ntos_bypass.h
 │   ├── src/ntos_bypass.c
 │   └── ntos_bypass.vcxproj
-├── ntos_engine/                 — Aşama: Motor API (YENİ!)
+├── ntos_engine/                 — Motor API (YENİ!)
 │   ├── include/ntos_engine.h    — Protocol, compression, XOR
 │   ├── src/ntos_engine.c        — SendPacket, state, checksum
 │   └── ntos_engine.vcxproj
-├── ntos_bot/                    — Yardımcı Motoru (DLL)
-│   ├── include/ntos_bot.h       — Yardımcı yapılandırma, genel API
+├── ntos_bot/                    — Bot Motoru (DLL)
+│   ├── include/ntos_bot.h       — Bot yapılandırma, genel API
 │   ├── src/ntos_bot.c           — Tek birleşik dosya (3 part → 1)
 │   └── ntos_bot.vcxproj
-├── ntos_auto_launcher/          — Aşama 6: Otomatik Başlatıcı (EXE)
+├── ntos_auto_launcher/          — Otomatik Başlatıcı (EXE)
 │   ├── src/ntos_auto_launcher.c
 │   └── ntos_auto_launcher.vcxproj
 ├── scripts/                     — Yardımcı scriptler
@@ -33,15 +34,15 @@ ntos_bot/
 │   └── config_check.bat         — Yapılandırma kontrolü
 ├── ntos_bot.sln                 — Visual Studio Solution
 ├── build.bat                    — Tek tıkla derleme (v2.0)
-├── system.cfg                   — Yardımcı yapılandırma
+├── system.cfg                   — Bot yapılandırma
 └── README.md
 ```
 
 ## 🔧 Yenilikler (v2.0)
 
 ### ntos_engine.dll — Yeni Modül
-- **Protocol Header:** Hedef oyun paket protokolü yapısı
-- **SendPacket:** Oyunun kendi gönderme fonksiyonunu kullanarak gizli gönderim
+- **Protocol Header:** Oyun paket protokolü yapısı
+- **SendPacket:** Oyunun kendi gönderme fonksiyonunu kullanarak packet gönderim
 - **Engine Info:** SendFunc, RecvFunc, sequence number otomatik bulma
 - **Compression:** Oyun LZSS-benzeri packet sıkıştırma
 - **XOR Encryption:** Basit XOR packet şifreleme
@@ -60,19 +61,19 @@ ntos_bot/
 - Buffer overflow kontrolleri eklendi
 
 ### Auto-Launcher
-- Oyun başlat → bekle → tespit kaçınma inject → yardımcı inject → izle → yeniden başlat
+- Oyun başlat → bekle → bypass inject → bot inject → izle → yeniden başlat
 
-## 🎯 Tespit Kaçınma (7 Katman)
+## 🎯 Anti-cheat Bypass (7 Katman)
 1. EnumProcessModules hook — DLL gizleme
-2. Hedef Oyun Memory Scanner NOP — imza taramaları pas geçme
+2. X3 Memory Scanner NOP — imza taramaları pas geçme
 3. xhunter1.sys patch — kernel driver kontrolleri devre dışı
-4. SendPacket masking — yardımcı packet'ları gizle
+4. SendPacket masking — bot packet'ları gizle
 5. Process enumeration hide — görünmezlik
-6. Process name hijack — oyun adını koru
+6. Process name hijack — X3S.exe adını koru
 7. Memory protection — bellek koruma
 
-## 🎮 Yardımcı Özellikleri
-- **Inline Hook:** Oyun fonksiyonlarına gizli hook
+## 🎮 Bot Özellikleri
+- **Inline Hook:** X3 fonksiyonlarına gizli hook
 - **Pot System:** Otomatik HP/MP pot kullanımı
 - **Attack System:** Mob seçme, skill atma, otomatik savaş
 - **Loot System:** Düşen eşyaları otomatik toplama
@@ -80,7 +81,7 @@ ntos_bot/
 - **Pet System:** Pet çağırma, takip, komutlar
 - **Hotkey System:** F1-F12 ile skill kontrolü
 - **Movement:** Wander, hedefe hareket
-- **Engine Integration:** Oyun protokol okuma/yazma
+- **Engine Integration:** X3 protokol okuma/yazma
 
 ## 🔨 Derleme
 
@@ -121,7 +122,7 @@ scripts\inject.bat
 ```
 
 ### Yöntem 3: Enjectordan El ile
-1. Oyunu başlat
+1. X3S.exe'yi başlat
 2. ko_injector.exe'yi çalıştır
 3. DLL'leri seç ve enjekte et
 
@@ -165,17 +166,17 @@ wanderAngle=30.0
 
 | Sorun | Çözüm |
 |-------|-------|
-| Oyun bulunamadı | Oyun açık mı kontrol et |
-| DLL enjeksiyonu başarısız | Yönetici olarak çalıştır |
-| Yardımcı çalışmıyor | system.cfg'yi kontrol et |
-| Oyun banladı | Gizlilik modu + engine.dll ekle |
-| Oyun çöktü | Oyun güncellendi, offset'leri güncelle |
+| X3S.exe bulunamadı | Oyun açık mı kontrol et |
+| DLL enjeksiyonu başarısız | Admin olarak çalıştır |
+| Bot çalışmıyor | system.cfg'yi kontrol et |
+| X3 banladı | Stealth modu + engine.dll ekle |
+| Oyun çöktü | X3 güncellendi, offset'leri güncelle |
 | Build hatası | VS 2019/2022 + Win32 platform seç |
 
 ## 📜 Versiyon Geçmişi
 
 - **v2.0** — ntos_engine modülü, birleşik ntos_bot.c, yapılandırma fix'leri
-- **v1.0** — İlk sürüm: 7 katlı tespit kaçınma, yardımcı motoru, otomatik başlatıcı
+- **v1.0** — İlk sürüm: 7 katlı bypass, bot motoru, auto-launcher
 
 ---
 **by Botum — 2024**
