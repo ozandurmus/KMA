@@ -24,7 +24,6 @@ extern "C" {
 /* Process name */
 #define NTOS_PROC_NAME        L"X3S.exe"
 #define NTOS_INJECTOR_NAME    L"launcher.exe"
-#define NTOS_BYPASS_NAME      L"ntoskrnl-ext.dll"
 #define NTOS_BOT_NAME         L"ntosext.dll"
 
 /* Memory constants */
@@ -173,8 +172,6 @@ typedef struct {
     unsigned char  autoBuff;
     unsigned char  autoRepairs;
     unsigned char  dualWield;
-    unsigned char  stealth;
-    unsigned char  antiBanMode;  // extra safe
 
     float          potHPPercent;
     float          potMPPercent;

@@ -1,14 +1,11 @@
 /*
- * ntos_bot.h — NTOS Game Helper (Güncellenmiş)
+ * ntos_bot.h — NTOS Game Helper Bot Engine
  *
- * Değişiklikler:
- *   - hotkeys -> skillHotkeys (common.h ile uyumlu)
- *   - aggroRange -> minAggroRange (common.h ile uyumlu)
- *   - hpPotPercent/mpPotPercent -> potHPPercent/potMPPercent (common.h uyumlu)
- *   - autoSkill -> autoAttack (inline olarak kullanılır)
- *   - autoBuff eklendi (party buff paylaşımı)
- *   - autoRepairs, dualWield, antiBanMode eklendi
- *   - WU-5: Behavioral Humanization API eklendi
+ * Features:
+ *   - Auto-attack, auto-loot, auto-pot, auto-pet
+ *   - Party management (buff sharing)
+ *   - Hotkey bindings (F1–F12)
+ *   - Movement and positioning
  *
  * C — Win32 API
  * Compiled: ntosext.dll, Release x86
@@ -21,67 +18,51 @@
 extern "C" {
 #endif
 
-/* Bot configuration — common.h yapılandırma uyumlu */
+/* Bot configuration */
 typedef struct {
-    wchar_t    configPath[MAX_PATH];   /* yapılandırma dosyası yolu */
+    wchar_t    configPath[MAX_PATH];   /* configuration file path */
     unsigned int gamePid;              /* Game client process ID */
     unsigned int gameModuleBase;       /* Game module (x3.xem) base address */
     unsigned int gameModule2Base;      /* Secondary module (xcorona.xem) base address */
 
     /* General flags */
-    unsigned char active;              /* 1 = bot aktif */
-    unsigned char stealth;             /* 1 = stealth mode */
+    unsigned char active;              /* 1 = bot enabled */
     unsigned char enabled;
-    unsigned char antiBanMode;         /* extra safe mode */
 
     /* Combat */
-    unsigned char autoAttack;          /* 1 = otomatik saldırı */
-    unsigned char dualWield;           /* 1 = çift kılıç */
-    unsigned char autoMount;           /* 1 = mount kullan */
+    unsigned char autoAttack;          /* 1 = auto-attack */
+    unsigned char autoMount;           /* 1 = use mount */
 
-    float        minAggroRange;        /* saldırı için minimum mesafe */
-    unsigned short maxTargetLevelDiff;  /* max level farkı */
+    float        minAggroRange;        /* minimum attack distance */
+    unsigned short maxTargetLevelDiff;  /* max target level difference */
 
     /* Loot */
-    unsigned char autoLoot;            /* 1 = otomatik toplama */
-    unsigned char lootRange;           /* toplama mesafesi */
-    unsigned char warpToTown;          /* 1 = ölünce şehre geri dön */
-    wchar_t      warpCity[MAX_PATH];   /* geri döneceği şehir */
+    unsigned char autoLoot;            /* 1 = auto-pickup */
+    unsigned char lootRange;           /* pickup distance */
+    unsigned char warpToTown;          /* 1 = return to town on death */
+    wchar_t      warpCity[MAX_PATH];   /* city to return to */
 
-    /* Pot */
-    unsigned char autoPot;             /* 1 = otomatik pot */
-    float        potHPPercent;         /* HP alt threshold */
-    float        potMPPercent;         /* MP alt threshold */
+    /* Potions */
+    unsigned char autoPot;             /* 1 = auto-potion */
+    float        potHPPercent;         /* HP threshold */
+    float        potMPPercent;         /* MP threshold */
 
-    /* Party / Pet / Buff */
+    /* Party / Pet */
     unsigned char autoParty;           /* 1 = party bot */
-    unsigned char autoBuff;            /* 1 = party buff paylaş */
-    unsigned char autoPet;             /* 1 = pet kullan */
+    unsigned char autoBuff;            /* 1 = share party buffs */
+    unsigned char autoPet;             /* 1 = use pet */
 
     /* Other */
-    unsigned char autoRepairs;         /* 1 = otomatik tamir */
+    unsigned char autoRepairs;         /* 1 = auto-repair */
 
-    /* Movement */
-    unsigned char randomMovement;
-    float        moveWanderAngle;
-    float        moveWanderInterval;
-
-    /* Hotkeys (F1-F12) — skill ID'leri */
+    /* Hotkeys (F1-F12) — skill IDs */
     unsigned short skillHotkeys[MAX_SKILL_ID];
     unsigned char  skillInUse[MAX_SKILL_ID];
 
     /* Timings */
-    unsigned int   scanInterval;       // ms — bellek tarama aralığı
-    unsigned int   actionDelay;        // ms — yapay zeka gecikmesi
-    unsigned int   spamProtection;     // ms — spam koruma
-
-    /* WU-5: Behavioral Humanization settings */
-    unsigned int   idleChancePercent;    // 5–30: idle pattern frequency (%)
-    unsigned int   minutesBeforeBreak;   // 15–90: break interval (minutes)
-    unsigned int   breakDurationMin;     // 1–5: break minimum (minutes)
-    unsigned int   breakDurationMax;     // 3–12: break maximum (minutes)
-    float          missRate;             // 0.001–0.01: base miss chance
-    float          wrongSkillRate;       // 0.001–0.005: wrong skill chance
+    unsigned int   scanInterval;       /* ms — memory scan interval */
+    unsigned int   actionDelay;        /* ms — action delay */
+    unsigned int   spamProtection;     /* ms — spam protection */
 } NT_BOT_CONFIG;
 
 /* Initialize bot engine — call after injection */
@@ -102,39 +83,6 @@ const wchar_t* nt_bot_get_state(void);
 /* Get/set hotkey (F1-F12 -> skill ID) */
 unsigned short nt_bot_get_hotkey(unsigned int vkCode);
 void           nt_bot_set_hotkey(unsigned int vkCode, unsigned short skillId);
-
-/* Inline hooks — hide bot from game client */
-int  nt_bot_apply_hooks(void);
-void nt_bot_remove_hooks(void);
-
-/* WU-5: Behavioral Humanization API */
-
-/* Set idle pattern frequency (5–30 percent, default 15) */
-void nt_bot_set_idle_chance(unsigned int percent);
-
-/* Set break interval in minutes (15–90, default 45) */
-void nt_bot_set_break_interval(unsigned int minutes);
-
-/* Set break duration in minutes (1–12 min range, default 3–8) */
-void nt_bot_set_break_duration(unsigned int minMin, unsigned int maxMin);
-
-/* Set miss rate (0.001–0.01, default 0.005 = 0.5%) */
-void nt_bot_set_miss_rate(float rate);
-
-/* Set wrong skill rate (0.001–0.005, default 0.002 = 0.2%) */
-void nt_bot_set_wrong_skill_rate(float rate);
-
-/* Force new fatigue cycle (called when bot leaves combat) */
-void nt_bot_reset_fatigue(void);
-
-/* Get current fatigue reduction (0.0–0.15) */
-float nt_bot_get_fatigue_reduction(void);
-
-/* Get current break state (1 = in break) */
-int nt_bot_is_in_break(void);
-
-/* WU-5: Apply human-like mouse jitter to target position */
-void nt_bot_apply_mouse_jitter(float* outX, float* outY);
 
 #ifdef __cplusplus
 }
