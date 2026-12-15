@@ -1,0 +1,369 @@
+/*
+ * koxp_bot.c PART 3 — Bot Motoru (Son Kısım)
+ *
+ * Features:
+ *   - Party system: party yönetimi, buff paylaşımı
+ *   - Pet system: pet komutları, takip
+ *   - Hotkey system: F1-F12 tuşları ile bot kontrolü
+ *   - Main bot loop: ana döngü
+ *   - DllMain: entry point
+ *
+ * C — Win32 API + Inline x86 Assembly
+ */
+
+#include <windows.h>
+#include <tlhelp32.h>
+#include <psapi.h>
+#include <stdio.h>
+#include <string.h>
+#include <wchar.h>
+#include <math.h>
+#include "../common/koxp_common.h"
+#include "koxp_bot.h"
+
+/* ========================================================================== */
+/*  EXTERNAL STATE (from PART 1 & 2)                                          */
+/* ========================================================================== */
+
+extern KO_BOT_CONFIG g_botConfig;
+extern int g_botRunning;
+extern HANDLE g_botThread;
+extern HANDLE g_hotkeyThread;
+extern HANDLE g_scanThread;
+
+extern struct { /* gameState */
+    unsigned int playerID;
+    wchar_t playerName[MAX_PLAYER_NAME];
+    float playerPos[3];
+    float hpPercent, mpPercent;
+    unsigned char inCombat;
+    unsigned int targetID;
+    wchar_t targetName[MAX_PLAYER_NAME];
+    unsigned char isPartyLeader;
+    float partyMemberHP[MAX_PARTY_MEMBER];
+    wchar_t partyMemberName[MAX_PARTY_MEMBER][MAX_PLAYER_NAME];
+    unsigned char partyMemberCount;
+    float petPos[3];
+    wchar_t petName[MAX_PET_NAME];
+    float petHP;
+    unsigned char petOnline;
+} g_gameState;
+
+extern struct { /* monsters */
+    unsigned int ids[MAX_MONSTER_ID];
+    wchar_t names[MAX_MONSTER_ID][MAX_PLAYER_NAME];
+    float positions[MAX_MONSTER_ID][3];
+    short hp[MAX_MONSTER_ID];
+    float distances[MAX_MONSTER_ID];
+    int count;
+} g_monsters;
+
+extern struct { /* inventory */
+    unsigned short items[100];
+    unsigned char counts[100];
+    int itemCount;
+} g_inventory;
+
+extern unsigned char g_hotkeysDown[16];
+extern unsigned int g_lastHotkeyTime[16];
+
+/* ========================================================================== */
+/*  PARTY SYSTEM — Party Yönetimi                                              */
+/* ========================================================================== */
+
+/* Scan party members */
+static int ko_bot_scan_party(void)
+{
+    HANDLE hProcess = OpenProcess(
+        PROCESS_VM_READ | PROCESS_QUERY_INFORMATION,
+        FALSE, g_botConfig.gamePid);
+    if (!hProcess)
+        return 0;
+
+    /* Party data at x3.xem + 0x00900000 */
+    unsigned int partyBase = g_botConfig.gameX3Base + 0x00900000;
+    g_gameState.partyMemberCount = 0;
+
+    for (int i = 0; i < MAX_PARTY_MEMBER; i++) {
+        wchar_t name[MAX_PLAYER_NAME] = {0};
+        float pos[3] = {0};
+        float hp = 0;
+        unsigned char online = 0;
+
+        ReadProcessMemory(hProcess, (LPCVOID)(partyBase + i * 0x100),
+            name, sizeof(name), NULL);
+        ReadProcessMemory(hProcess, (LPCVOID)(partyBase + i * 0x100 + 0x20),
+            pos, 12, NULL);
+        ReadProcessMemory(hProcess, (LPCVOID)(partyBase + i * 0x100 + 0x30),
+            &hp, 4, NULL);
+        ReadProcessMemory(hProcess, (LPCVOID)(partyBase + i * 0x100 + 0x40),
+            &online, 1, NULL);
+
+        if (online) {
+            wcsncpy_s(g_gameState.partyMemberName[i], MAX_PLAYER_NAME,
+                      name, _TRUNCATE);
+            g_gameState.partyMemberHP[i] = hp;
+            g_gameState.partyMemberCount++;
+        }
+    }
+
+    CloseHandle(hProcess);
+    return 1;
+}
+
+/* Share buff with party members */
+static void ko_bot_share_buff(void)
+{
+    if (!g_botConfig.buffShare || !g_gameState.isPartyLeader) return;
+
+    for (int i = 0; i < MAX_PARTY_MEMBER; i++) {
+        if (g_gameState.partyMemberHP[i] > 0) {
+            /* Send buff share packet to party member */
+            ko_bot_send_packet(ACTION_PARTY, i, 0);
+            Sleep(g_botConfig.actionDelay);
+        }
+    }
+}
+
+/* ========================================================================== */
+/*  PET SYSTEM — Pet Yönetimi                                                  */
+/* ========================================================================== */
+
+/* Call pet to player */
+static void ko_bot_call_pet(void)
+{
+    if (!g_botConfig.autoPet || !g_gameState.petOnline) return;
+
+    /* Send pet call command */
+    ko_bot_send_packet(ACTION_PET_COMMAND, 1, 0); /* 1 = call */
+    Sleep(g_botConfig.actionDelay + 1000);
+}
+
+/* Follow pet commands */
+static void ko_bot_pet_follow(void)
+{
+    if (!g_botConfig.petFollowing || !g_gameState.petOnline) return;
+
+    /* Calculate distance to pet */
+    float dx = g_gameState.petPos[0] - g_gameState.playerPos[0];
+    float dy = g_gameState.petPos[1] - g_gameState.playerPos[1];
+    float dist = sqrtf(dx * dx + dy * dy);
+
+    if (dist > 10.0f) {
+        /* Pet is too far — call it */
+        ko_bot_call_pet();
+    }
+}
+
+/* ========================================================================== */
+/*  HOTKEY SYSTEM — F1-F12 Tuşları                                            */
+/* ========================================================================== */
+
+/* Hotkey handler thread */
+static DWORD WINAPI ko_bot_hotkey_thread(LPVOID lpParam)
+{
+    (void)lpParam;
+
+    while (g_botRunning) {
+        for (int i = 0; i < 16; i++) {
+            short vk = 0xF1 + i; /* F1 = 0x70, F12 = 0x7B */
+            BOOL keyDown = GetAsyncKeyState(vk) & 0x8000;
+
+            if (keyDown && !g_hotkeysDown[i]) {
+                /* Key just pressed */
+                g_hotkeysDown[i] = 1;
+                unsigned short skillID = g_botConfig.hotkeys[i];
+
+                if (skillID > 0) {
+                    /* Cast skill */
+                    ko_bot_send_packet(ACTION_SKILL, skillID, 0);
+                }
+            } else if (!keyDown && g_hotkeysDown[i]) {
+                /* Key released */
+                g_hotkeysDown[i] = 0;
+            }
+        }
+
+        Sleep(50); /* Check every 50ms */
+    }
+
+    return 0;
+}
+
+/* Set hotkey mapping */
+void ko_bot_set_hotkey(unsigned int vkCode, unsigned short skillId)
+{
+    if (vkCode >= 0x70 && vkCode <= 0x7B) { /* F1-F12 */
+        int idx = vkCode - 0x70;
+        g_botConfig.hotkeys[idx] = skillId;
+    }
+}
+
+unsigned short ko_bot_get_hotkey(unsigned int vkCode)
+{
+    if (vkCode >= 0x70 && vkCode <= 0x7B) {
+        return g_botConfig.hotkeys[vkCode - 0x70];
+    }
+    return 0;
+}
+
+/* ========================================================================== */
+/*  MAIN BOT LOOP — Ana Döngü                                                 */
+/* ========================================================================== */
+
+/* Main bot run thread */
+static DWORD WINAPI ko_bot_run_thread(LPVOID lpParam)
+{
+    (void)lpParam;
+    g_botRunning = 1;
+
+    /* Apply inline hooks first */
+    ko_bot_apply_inline_hooks();
+
+    while (g_botRunning) {
+        /* Scan game state */
+        ko_bot_scan_player();
+        ko_bot_scan_monsters();
+        ko_bot_scan_pet();
+        ko_bot_scan_inventory();
+        ko_bot_scan_party();
+
+        /* Execute bot actions */
+        ko_bot_check_pots();
+
+        if (g_botConfig.autoAttack) {
+            ko_bot_attack_loop();
+        }
+
+        ko_bot_check_loot();
+        ko_bot_pet_follow();
+        ko_bot_share_buff();
+
+        if (g_botConfig.wanderMode) {
+            ko_bot_wander();
+        }
+
+        /* Scan interval */
+        Sleep(g_botConfig.scanInterval);
+    }
+
+    return 0;
+}
+
+/* ========================================================================== */
+/*  PUBLIC API — Bot Başlat/Durdur                                             */
+/* ========================================================================== */
+
+int ko_bot_init(KO_BOT_CONFIG* config)
+{
+    if (!config) return 0;
+
+    memcpy(&g_botConfig, config, sizeof(KO_BOT_CONFIG));
+
+    /* Initialize random seed */
+    srand((unsigned int)GetTickCount());
+
+    /* Initialize hotkey slots */
+    memset(g_hotkeysDown, 0, sizeof(g_hotkeysDown));
+    memset(g_lastHotkeyTime, 0, sizeof(g_lastHotkeyTime));
+
+    return 1;
+}
+
+void ko_bot_run(void)
+{
+    if (g_botThread) return; /* Already running */
+
+    g_botThread = CreateThread(NULL, 0,
+        ko_bot_run_thread, NULL, 0, NULL);
+
+    g_hotkeyThread = CreateThread(NULL, 0,
+        ko_bot_hotkey_thread, NULL, 0, NULL);
+
+    /* Scan thread for continuous updates */
+    g_scanThread = CreateThread(NULL, 0,
+        [](LPVOID lpParam) -> DWORD {
+            while (g_botRunning) {
+                ko_bot_scan_player();
+                Sleep(1000); /* 1 sec scan interval */
+            }
+            return 0;
+        }, NULL, 0, NULL);
+}
+
+void ko_bot_stop(void)
+{
+    g_botRunning = 0;
+
+    if (g_botThread) {
+        WaitForSingleObject(g_botThread, 3000);
+        CloseHandle(g_botThread);
+        g_botThread = NULL;
+    }
+
+    if (g_hotkeyThread) {
+        CloseHandle(g_hotkeyThread);
+        g_hotkeyThread = NULL;
+    }
+
+    if (g_scanThread) {
+        CloseHandle(g_scanThread);
+        g_scanThread = NULL;
+    }
+}
+
+void ko_bot_toggle(int enable)
+{
+    if (enable) {
+        ko_bot_run();
+    } else {
+        ko_bot_stop();
+    }
+}
+
+const wchar_t* ko_bot_get_state(void)
+{
+    /* Return current bot state string */
+    if (!g_botRunning)
+        return L"stopped";
+    if (g_gameState.inCombat)
+        return L"hunting";
+    if (g_botConfig.autoLoot && ko_bot_has_lootable_items())
+        return L"looting";
+    if (g_gameState.hpPercent < g_botConfig.hpPotPercent / 100.0f)
+        return L"potyping";
+    return L"idle";
+}
+
+/* ========================================================================== */
+/*  DLLMAIN — Entry Point                                                    */
+/* ========================================================================== */
+
+static wchar_t g_stateString[64] = L"initialized";
+
+BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserved)
+{
+    switch (ul_reason_for_call) {
+    case DLL_PROCESS_ATTACH:
+        DisableThreadLibraryCalls(hModule);
+        wcscpy_s(g_stateString, _countof(g_stateString), L"loaded");
+        break;
+
+    case DLL_THREAD_ATTACH:
+        break;
+
+    case DLL_THREAD_DETACH:
+        break;
+
+    case DLL_PROCESS_DETACH:
+        if (lpReserved == NULL) {
+            ko_bot_stop();
+            wcscpy_s(g_stateString, _countof(g_stateString), L"unloaded");
+        }
+        break;
+    }
+
+    (void)hModule;
+    (void)lpReserved;
+    return TRUE;
+}
